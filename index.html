@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FinTech Intelligence Classifier</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300..700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root, [data-theme="light"] {
+      --bg:             #f7f6f2;
+      --surface:        #f9f8f5;
+      --surface-2:      #ffffff;
+      --border:         rgba(0,0,0,0.09);
+      --divider:        rgba(0,0,0,0.07);
+      --text:           #1a1917;
+      --text-muted:     #6b6a66;
+      --text-faint:     #b0afa9;
+      --primary:        #01696f;
+      --primary-hover:  #0c4e54;
+      --primary-hl:     #d0e0de;
+      --shadow-sm:      0 1px 3px rgba(0,0,0,0.06);
+      --shadow-md:      0 4px 16px rgba(0,0,0,0.08);
+      --shadow-lg:      0 12px 40px rgba(0,0,0,0.10);
+      --gold:           #c08a00;
+      --gold-hl:        #fef3c7;
+      --error:          #b91c1c;
+      --error-hl:       #fee2e2;
+      --success:        #15803d;
+      --success-hl:     #dcfce7;
+    }
+
+    [data-theme="dark"] {
+      --bg:             #111110;
+      --surface:        #1a1917;
+      --surface-2:      #201f1d;
+      --border:         rgba(255,255,255,0.08);
+      --divider:        rgba(255,255,255,0.05);
+      --text:           #e8e7e4;
+      --text-muted:     #7a7974;
+      --text-faint:     #4a4946;
+      --primary:        #4f98a3;
+      --primary-hover:  #6db8c3;
+      --primary-hl:     #1f3336;
+      --shadow-sm:      0 1px 3px rgba(0,0,0,0.3);
+      --shadow-md:      0 4px 16px rgba(0,0,0,0.4);
+      --shadow-lg:      0 12px 40px rgba(0,0,0,0.5);
+      --gold:           #e8b84a;
+      --gold-hl:        #3a2f0f;
+      --error:          #f87171;
+      --error-hl:       #3a1111;
+      --success:        #6ee7b7;
+      --success-hl:     #0a2a1a;
+    }
+
+    html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      font-size: 15px;
+      line-height: 1.6;
+      color: var(--text);
+      background: var(--bg);
+      min-height: 100dvh;
+    }
+
+    /* ── Layout ── */
+    .app { display: grid; grid-template-rows: auto 1fr; min-height: 100dvh; }
+
+    header {
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      padding: 0 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 60px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 0.625rem;
+      text-decoration: none;
+      color: var(--text);
+    }
+
+    .logo-icon {
+      width: 32px;
+      height: 32px;
+      background: var(--primary);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .logo-text {
+      font-size: 0.9375rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .logo-sub {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      font-weight: 400;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .badge {
+      font-size: 0.6875rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 0.2rem 0.5rem;
+      border-radius: 99px;
+      background: var(--primary-hl);
+      color: var(--primary);
+    }
+
+    .theme-btn {
+      width: 36px; height: 36px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: all 180ms ease;
+    }
+    .theme-btn:hover { color: var(--text); background: var(--surface); }
+
+    main {
+      display: grid;
+      grid-template-columns: 1fr 360px;
+      gap: 0;
+      max-width: 1200px;
+      margin: 0 auto;
+      width: 100%;
+      padding: 2rem 1.5rem;
+      gap: 1.5rem;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .card-header {
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid var(--divider);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .card-title {
+      font-size: 0.8125rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .card-body { padding: 1.25rem; }
+
+    /* ── Classifier form ── */
+    .input-row {
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    .url-input {
+      flex: 1;
+      padding: 0.625rem 0.875rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.875rem;
+      font-family: inherit;
+      transition: border-color 180ms ease, box-shadow 180ms ease;
+      outline: none;
+    }
+    .url-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 15%, transparent);
+    }
+    .url-input::placeholder { color: var(--text-faint); }
+
+    .btn-primary {
+      padding: 0.625rem 1.125rem;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 0.875rem;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 180ms ease, transform 100ms ease;
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-primary:active { transform: scale(0.98); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .hint {
+      font-size: 0.75rem;
+      color: var(--text-faint);
+      margin-top: 0.5rem;
+    }
+
+    /* ── Loader ── */
+    .loader {
+      display: none;
+      margin-top: 1.25rem;
+      padding: 1.25rem;
+      background: var(--surface-2);
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .loader.visible { display: block; }
+
+    .loader-steps { display: flex; flex-direction: column; gap: 0.5rem; }
+
+    .step {
+      display: flex;
+      align-items: center;
+      gap: 0.625rem;
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+      opacity: 0.4;
+      transition: opacity 300ms ease;
+    }
+    .step.active { opacity: 1; color: var(--text); }
+    .step.done { opacity: 0.6; }
+    .step.done .step-icon { color: var(--success); }
+
+    .step-icon { width: 16px; flex-shrink: 0; }
+
+    .spinner {
+      width: 14px; height: 14px;
+      border: 2px solid var(--primary-hl);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Result ── */
+    #result-area { margin-top: 1.25rem; display: none; }
+    #result-area.visible { display: block; }
+
+    .result-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .result-headline {
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid var(--divider);
+    }
+
+    .result-headline h3 {
+      font-family: 'Instrument Serif', Georgia, serif;
+      font-size: 1.0625rem;
+      font-weight: 400;
+      line-height: 1.4;
+      color: var(--text);
+      margin-bottom: 0.375rem;
+    }
+
+    .meta-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .tag {
+      font-size: 0.6875rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 0.2rem 0.5rem;
+      border-radius: 6px;
+    }
+    .tag-domain { background: var(--primary-hl); color: var(--primary); }
+    .tag-signal { background: var(--gold-hl); color: var(--gold); }
+    .tag-geo { background: var(--surface); color: var(--text-muted); border: 1px solid var(--border); }
+    .tag-tier { background: var(--surface); color: var(--text-faint); border: 1px solid var(--divider); font-size: 0.625rem; }
+
+    .result-body {
+      padding: 1rem 1.25rem;
+      display: grid;
+      gap: 0.875rem;
+    }
+
+    .field { display: flex; flex-direction: column; gap: 0.25rem; }
+    .field-label {
+      font-size: 0.6875rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-faint);
+    }
+    .field-value { font-size: 0.875rem; color: var(--text); line-height: 1.5; }
+    .field-value.key-takeaway {
+      font-style: italic;
+      color: var(--primary);
+      font-size: 0.9rem;
+    }
+
+    .score-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .score-track {
+      flex: 1;
+      height: 6px;
+      background: var(--divider);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .score-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: var(--primary);
+      transition: width 600ms cubic-bezier(0.16,1,0.3,1);
+    }
+    .score-num {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--text);
+      min-width: 2rem;
+    }
+    .confidence-num {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .source-link {
+      font-size: 0.75rem;
+      color: var(--primary);
+      text-decoration: none;
+      word-break: break-all;
+    }
+    .source-link:hover { text-decoration: underline; }
+
+    /* ── Error ── */
+    .error-msg {
+      display: none;
+      margin-top: 1rem;
+      padding: 0.75rem 1rem;
+      background: var(--error-hl);
+      color: var(--error);
+      border-radius: 8px;
+      font-size: 0.875rem;
+    }
+    .error-msg.visible { display: block; }
+
+    /* ── Knowledge base sidebar ── */
+    .sidebar { display: flex; flex-direction: column; gap: 1rem; }
+
+    .kb-empty {
+      padding: 2rem 1rem;
+      text-align: center;
+      color: var(--text-faint);
+      font-size: 0.875rem;
+    }
+
+    .article-item {
+      padding: 0.875rem 1.25rem;
+      border-bottom: 1px solid var(--divider);
+      cursor: pointer;
+      transition: background 150ms ease;
+    }
+    .article-item:last-child { border-bottom: none; }
+    .article-item:hover { background: var(--surface-2); }
+
+    .article-headline {
+      font-size: 0.8125rem;
+      font-weight: 500;
+      color: var(--text);
+      line-height: 1.4;
+      margin-bottom: 0.375rem;
+      display: -webkit-box;
+      display: box;
+      line-clamp: 2;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .article-meta {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+      flex-wrap: wrap;
+    }
+
+    .article-score {
+      font-size: 0.6875rem;
+      font-weight: 700;
+      padding: 0.15rem 0.4rem;
+      border-radius: 5px;
+      background: var(--primary-hl);
+      color: var(--primary);
+    }
+
+    .article-date {
+      font-size: 0.6875rem;
+      color: var(--text-faint);
+      margin-left: auto;
+    }
+
+    .kb-count {
+      font-size: 0.75rem;
+      color: var(--text-faint);
+      background: var(--surface-2);
+      padding: 0.15rem 0.5rem;
+      border-radius: 99px;
+      border: 1px solid var(--divider);
+    }
+
+    .divider { height: 1px; background: var(--divider); margin: 0 1.25rem; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <a href="/" class="logo">
+      <div class="logo-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/>
+        </svg>
+      </div>
+      <div>
+        <div class="logo-text">FinTech Classifier</div>
+        <div class="logo-sub">KaaS Intelligence Engine · PoC</div>
+      </div>
+    </a>
+    <div class="header-right">
+      <span class="badge">Gemini · Netlify</span>
+      <button class="theme-btn" data-theme-toggle aria-label="Toggle theme">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Left: Classifier -->
+    <div>
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Classify Article</span>
+        </div>
+        <div class="card-body">
+          <div class="input-row">
+            <input
+              id="url-input"
+              class="url-input"
+              type="url"
+              placeholder="https://betakit.com/article-url..."
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button id="classify-btn" class="btn-primary" onclick="classifyArticle()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+              Classify
+            </button>
+          </div>
+          <p class="hint">Paste any fintech or financial news URL — BetaKit, Financial Post, OSFI, Finextra, etc.</p>
+
+          <!-- Loader -->
+          <div id="loader" class="loader">
+            <div class="loader-steps">
+              <div class="step" id="step-1">
+                <span class="step-icon">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                </span>
+                Sending URL to agent...
+              </div>
+              <div class="step" id="step-2">
+                <span class="step-icon">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                </span>
+                Fetching article content...
+              </div>
+              <div class="step" id="step-3">
+                <span class="step-icon">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                </span>
+                Gemini classifying with KaaS taxonomy...
+              </div>
+              <div class="step" id="step-4">
+                <span class="step-icon">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                </span>
+                Saving to knowledge base...
+              </div>
+            </div>
+          </div>
+
+          <!-- Error -->
+          <div id="error-msg" class="error-msg"></div>
+
+          <!-- Result -->
+          <div id="result-area"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Knowledge Base -->
+    <div class="sidebar">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Knowledge Base</span>
+          <span class="kb-count" id="kb-count">0 articles</span>
+        </div>
+        <div id="kb-list">
+          <div class="kb-empty">No articles classified yet.<br>Paste a URL above to get started.</div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+(function(){
+  const btn = document.querySelector("[data-theme-toggle]");
+  const root = document.documentElement;
+  let theme = "dark";
+  root.setAttribute("data-theme", theme);
+  btn && btn.addEventListener("click", () => {
+    theme = theme === "dark" ? "light" : "dark";
+    root.setAttribute("data-theme", theme);
+    btn.innerHTML = theme === "dark"
+      ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>'
+      : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>';
+  });
+})();
+
+const SIGNAL_EMOJI = {
+  "Funding": "💰", "Partnership": "🤝", "M&A": "💼", "Product Launch": "🚀",
+  "Regulatory": "⚖️", "Research & Data": "📊", "Leadership & Talent": "👤",
+  "Awards": "🏆", "Strategic Announcement": "📣", "Macro Signal": "🌐"
+};
+
+function setStep(n) {
+  for (let i = 1; i <= 4; i++) {
+    const el = document.getElementById(`step-${i}`);
+    el.className = "step" + (i < n ? " done" : i === n ? " active" : "");
+    const icon = el.querySelector(".step-icon");
+    if (i < n) {
+      icon.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>';
+    } else if (i === n) {
+      icon.innerHTML = '<div class="spinner"></div>';
+    }
+  }
+}
+
+async function classifyArticle() {
+  const input = document.getElementById("url-input");
+  const btn = document.getElementById("classify-btn");
+  const loader = document.getElementById("loader");
+  const errorEl = document.getElementById("error-msg");
+  const resultArea = document.getElementById("result-area");
+  const url = input.value.trim();
+
+  if (!url) { input.focus(); return; }
+
+  btn.disabled = true;
+  errorEl.className = "error-msg";
+  resultArea.className = "result-area";
+  resultArea.innerHTML = "";
+  loader.className = "loader visible";
+  setStep(1);
+
+  try {
+    setTimeout(() => setStep(2), 400);
+    setTimeout(() => setStep(3), 1200);
+
+    const res = await fetch("/api/classifier", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url })
+    });
+
+    setStep(4);
+    const data = await res.json();
+
+    if (!res.ok || data.error) throw new Error(data.error || "Classification failed");
+
+    setTimeout(() => {
+      loader.className = "loader";
+      renderResult(data.record);
+      loadKnowledgeBase();
+    }, 500);
+
+  } catch (err) {
+    loader.className = "loader";
+    errorEl.textContent = `Error: ${err.message}`;
+    errorEl.className = "error-msg visible";
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderResult(r) {
+  const area = document.getElementById("result-area");
+  area.className = "result-area visible";
+
+  const signalEmoji = SIGNAL_EMOJI[r.signal_type_primary] || "📌";
+  const domainTags = (r.domain_tags || []).map(t => `<span class="tag tag-domain">${t}</span>`).join("");
+  const geoTags = (r.geography || []).map(t => `<span class="tag tag-geo">${t}</span>`).join("");
+  const scoreW = Math.round((r.relevance_score || 0) * 10);
+  const confPct = Math.round((r.classification_confidence || 0) * 100);
+  const companies = (r.companies_involved || []).join(", ") || "—";
+  const ingestDate = r.ingest_date ? new Date(r.ingest_date).toLocaleString() : "";
+
+  area.innerHTML = `
+    <div class="result-card">
+      <div class="result-headline">
+        <h3>${r.headline || "Untitled"}</h3>
+        <div class="meta-row">
+          ${domainTags}
+          <span class="tag tag-signal">${signalEmoji} ${r.signal_type_primary || ""}</span>
+          ${r.signal_type_secondary ? `<span class="tag tag-signal" style="opacity:0.7">${r.signal_type_secondary}</span>` : ""}
+          ${geoTags}
+          <span class="tag tag-tier">${r.source_tier || ""}</span>
+        </div>
+      </div>
+      <div class="result-body">
+        <div class="field">
+          <div class="field-label">Key Takeaway</div>
+          <div class="field-value key-takeaway">${r.key_takeaway || "—"}</div>
+        </div>
+        <div class="field">
+          <div class="field-label">Summary</div>
+          <div class="field-value">${r.summary_150 || "—"}</div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.875rem">
+          <div class="field">
+            <div class="field-label">Relevance Score</div>
+            <div class="score-bar">
+              <div class="score-track"><div class="score-fill" style="width:${scoreW}%"></div></div>
+              <span class="score-num">${r.relevance_score || 0}/10</span>
+            </div>
+          </div>
+          <div class="field">
+            <div class="field-label">Confidence</div>
+            <span class="confidence-num">${confPct}%</span>
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label">Companies Involved</div>
+          <div class="field-value">${companies}</div>
+        </div>
+        ${r.deal_value && r.deal_value !== "null" ? `
+        <div class="field">
+          <div class="field-label">Deal Value</div>
+          <div class="field-value" style="font-weight:600; color:var(--gold)">${r.deal_value}</div>
+        </div>` : ""}
+        ${r.classification_notes ? `
+        <div class="field">
+          <div class="field-label">Classification Notes</div>
+          <div class="field-value" style="color:var(--text-muted); font-size:0.8125rem">${r.classification_notes}</div>
+        </div>` : ""}
+        <div class="field">
+          <div class="field-label">Source</div>
+          <a class="source-link" href="${r.source_url}" target="_blank" rel="noopener">${r.source_url}</a>
+        </div>
+        <div class="field">
+          <div class="field-label">Classified At</div>
+          <div class="field-value" style="color:var(--text-faint); font-size:0.75rem">${ingestDate}</div>
+        </div>
+      </div>
+    </div>`;
+}
+
+async function loadKnowledgeBase() {
+  try {
+    const res = await fetch("/api/articles");
+    const data = await res.json();
+    const articles = data.articles || [];
+    const list = document.getElementById("kb-list");
+    const count = document.getElementById("kb-count");
+
+    count.textContent = `${data.total || articles.length} article${(data.total || articles.length) !== 1 ? "s" : ""}`;
+
+    if (!articles.length) {
+      list.innerHTML = '<div class="kb-empty">No articles yet.</div>';
+      return;
+    }
+
+    list.innerHTML = articles.map(a => {
+      const emoji = SIGNAL_EMOJI[a.signal_type_primary] || "📌";
+      const date = a.ingest_date ? new Date(a.ingest_date).toLocaleDateString("en-CA", { month:"short", day:"numeric" }) : "";
+      const firstDomain = (a.domain_tags || [])[0] || "";
+      return `<div class="article-item" onclick="showArticle(${encodeURI(JSON.stringify(a))})">
+        <div class="article-headline">${emoji} ${a.headline || "Untitled"}</div>
+        <div class="article-meta">
+          <span class="article-score">${a.relevance_score}/10</span>
+          ${firstDomain ? `<span class="tag tag-domain" style="font-size:0.625rem">${firstDomain}</span>` : ""}
+          <span class="article-date">${date}</span>
+        </div>
+      </div>`;
+    }).join('<div class="divider"></div>');
+  } catch (e) {
+    console.error("KB load error:", e);
+  }
+}
+
+function showArticle(json) {
+  try {
+    const record = JSON.parse(decodeURI(json));
+    renderResult(record);
+    document.querySelector("main").scrollIntoView({ behavior: "smooth" });
+  } catch {}
+}
+
+document.getElementById("url-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") classifyArticle();
+});
+
+loadKnowledgeBase();
+</script>
+</body>
+</html>
