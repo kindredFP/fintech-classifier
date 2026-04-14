@@ -43,21 +43,27 @@ async function executeTool(toolName, args) {
       const res = await fetch(args.url, {
         signal: AbortSignal.timeout(6000),
         headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; FintechClassifier/1.0)",
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "en-US,en;q=0.5",
         },
       });
+
+      if (!res.ok) {
+        // Still return partial info so Gemini can attempt classification
+        return {
+          error: `HTTP ${res.status} — could not fetch full content`,
+          url: args.url,
+          title: "Unknown — fetch failed",
+          content: `Article at ${args.url} returned HTTP ${res.status}. Classify based on URL and domain only.`
+        };
+      }
 
       const html = await res.text();
       const title =
         html.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1]?.trim() ?? "No title";
-
       const desc =
-        html
-          .match(
-            /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["'][^>]*>/i
-          )?.[1]
-          ?.trim() ?? "";
-
+        html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["'][^>]*>/i)?.[1]?.trim() ?? "";
       const bodyText = html
         .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, "")
         .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "")
@@ -68,10 +74,15 @@ async function executeTool(toolName, args) {
 
       return { title, description: desc, content: bodyText, url: args.url };
     } catch (e) {
-      return { error: `Could not fetch article: ${e.message}`, url: args.url };
+      // Return partial info instead of nothing
+      return {
+        error: `Fetch failed: ${e.message}`,
+        url: args.url,
+        title: "Unknown — fetch error",
+        content: `Could not retrieve article at ${args.url}. Classify based on URL and domain name only.`
+      };
     }
   }
-
   throw new Error(`Unknown tool: ${toolName}`);
 }
 
@@ -101,7 +112,9 @@ async function runClassifier(apiKey, url) {
 Your job:
 1. Use the fetch_article_content tool to retrieve the article at the URL provided
 2. Classify it using the taxonomy below
-3. Return ONLY valid JSON — no preamble, no explanation
+3. If the article URL is inaccessible or returns an error, classify based on the URL, domain name, and any available context — do your best estimate and set classification_confidence to 0.3 or lower to flag it\n4. Return ONLY valid JSON — no preamble, no explanation
+
+If the article title cannot be fetched, derive the headline from the URL slug — convert hyphens to spaces and capitalize properly. Never use "Unknown" as a headline.
 
 DOMAIN TAXONOMY (assign one or more):
 Banking & Credit: Retail Banking | Business Banking | Commercial & Investment Banking
@@ -158,11 +171,10 @@ Return ONLY this exact JSON:
 
   let result = null;
 
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 8; i++) {
     const response = await callGemini(apiKey, messages, true);
     const content = response.candidates?.[0]?.content;
-
-    if (!content) break;
+    if (!content || !content.parts || content.parts.length === 0) break;
 
     messages.push({ role: "model", parts: content.parts });
 
@@ -176,7 +188,17 @@ Return ONLY this exact JSON:
           const cleaned = textPart.text.replace(/^```json\n?|```$/g, "").trim();
           result = JSON.parse(cleaned);
         } catch {
-          result = { raw: textPart.text };
+          // Try to extract JSON from anywhere in the response
+          const jsonMatch = textPart.text.match(/\{[\s\S]*\}/);
+          if (jsonMatch) {
+            try {
+              result = JSON.parse(jsonMatch[0]);
+            } catch {
+              throw new Error("Gemini returned unparseable output: " + textPart.text.substring(0, 200));
+            }
+          } else {
+            throw new Error("Gemini returned no JSON in response: " + textPart.text.substring(0, 200));
+          }
         }
       }
 
@@ -244,6 +266,15 @@ export default async (req) => {
     if (!record) {
       return new Response(
         JSON.stringify({ error: "Classification failed — no result returned" }),
+        { status: 500, headers }
+      );
+    }
+
+    // Guard: make sure this looks like a real classification, not a tool response
+    if (!record.headline && !record.summary_150 && !record.signal_type_primary) {
+      console.error("Unexpected record shape:", JSON.stringify(record, null, 2));
+      return new Response(
+        JSON.stringify({ error: "Gemini returned unexpected output — not a classification record", debug: record }),
         { status: 500, headers }
       );
     }
