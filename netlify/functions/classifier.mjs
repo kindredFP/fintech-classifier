@@ -1,20 +1,8 @@
-// ============================================================
-// FINTECH CLASSIFIER AGENT - Netlify Serverless Function
-// ------------------------------------------------------------
-// An AI agent that classifies financial news articles using
-// the KaaS taxonomy. It:
-//   1. Receives a URL from the UI
-//   2. Uses fetch_article_content tool to retrieve the article
-//   3. Gemini classifies using the full domain/signal taxonomy
-//   4. Saves the structured JSON record to Netlify Blobs
-// ============================================================
-
-import { getStore } from "@netlify/blobs";
+import { createClient } from "@supabase/supabase-js";
 
 const GEMINI_API_URL =
-  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent";
 
-// ------ TOOLS ------------------------------------------------
 const tools = [
   {
     name: "fetch_article_content",
@@ -33,18 +21,43 @@ const tools = [
   },
 ];
 
-// ------ TOOL EXECUTION ---------------------------------------
+function getSupabase() {
+  const url =
+    process.env.SUPABASE_URL ||
+    Netlify?.env?.get?.("SUPABASE_URL");
+
+  const key =
+    process.env.SUPABASE_ANON_KEY ||
+    Netlify?.env?.get?.("SUPABASE_ANON_KEY");
+
+  if (!url || !key) {
+    throw new Error("SUPABASE_URL or SUPABASE_ANON_KEY not set");
+  }
+
+  return createClient(url, key);
+}
+
 async function executeTool(toolName, args) {
   if (toolName === "fetch_article_content") {
     try {
       const res = await fetch(args.url, {
         signal: AbortSignal.timeout(6000),
-        headers: { "User-Agent": "Mozilla/5.0 (compatible; FintechClassifier/1.0)" },
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; FintechClassifier/1.0)",
+        },
       });
+
       const html = await res.text();
-      const title = html.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1]?.trim() ?? "No title";
+      const title =
+        html.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1]?.trim() ?? "No title";
+
       const desc =
-        html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["'][^>]*>/i)?.[1]?.trim() ?? "";
+        html
+          .match(
+            /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["'][^>]*>/i
+          )?.[1]
+          ?.trim() ?? "";
+
       const bodyText = html
         .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, "")
         .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "")
@@ -52,15 +65,16 @@ async function executeTool(toolName, args) {
         .replace(/\s+/g, " ")
         .trim()
         .substring(0, 4000);
+
       return { title, description: desc, content: bodyText, url: args.url };
     } catch (e) {
       return { error: `Could not fetch article: ${e.message}`, url: args.url };
     }
   }
+
   throw new Error(`Unknown tool: ${toolName}`);
 }
 
-// ------ CALL GEMINI ------------------------------------------
 async function callGemini(apiKey, messages, withTools = false) {
   const body = {
     contents: messages,
@@ -77,10 +91,10 @@ async function callGemini(apiKey, messages, withTools = false) {
     const err = await res.text();
     throw new Error(`Gemini API error: ${err}`);
   }
+
   return res.json();
 }
 
-// ------ THE CLASSIFIER AGENT LOOP ----------------------------
 async function runClassifier(apiKey, url) {
   const systemPrompt = `You are a financial services intelligence analyst specializing in the Canadian financial ecosystem.
 
@@ -147,6 +161,7 @@ Return ONLY this exact JSON:
   for (let i = 0; i < 5; i++) {
     const response = await callGemini(apiKey, messages, true);
     const content = response.candidates?.[0]?.content;
+
     if (!content) break;
 
     messages.push({ role: "model", parts: content.parts });
@@ -155,6 +170,7 @@ Return ONLY this exact JSON:
 
     if (toolCalls.length === 0) {
       const textPart = content.parts.find((p) => p.text);
+
       if (textPart) {
         try {
           const cleaned = textPart.text.replace(/^```json\n?|```$/g, "").trim();
@@ -163,62 +179,101 @@ Return ONLY this exact JSON:
           result = { raw: textPart.text };
         }
       }
+
       break;
     }
 
     const toolResults = [];
+
     for (const part of toolCalls) {
       const { name, args } = part.functionCall;
-      console.log(`Agent calling tool: ${name} with args:`, args);
+
       try {
         const toolResult = await executeTool(name, args);
-        toolResults.push({ functionResponse: { name, response: { result: toolResult } } });
+        toolResults.push({
+          functionResponse: { name, response: { result: toolResult } },
+        });
       } catch (e) {
-        toolResults.push({ functionResponse: { name, response: { error: e.message } } });
+        toolResults.push({
+          functionResponse: { name, response: { error: e.message } },
+        });
       }
     }
+
     messages.push({ role: "user", parts: toolResults });
   }
 
   return result;
 }
 
-// ------ NETLIFY FUNCTION HANDLER -----------------------------
 export default async (req) => {
   const headers = {
     "Content-Type": "application/json",
     "Access-Control-Allow-Origin": "*",
   };
 
-  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers });
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers });
+  }
 
-const apiKey = Netlify.env.get("MY_GEMINI_KEY") || process.env.MY_GEMINI_KEY;
+  const apiKey =
+    process.env.MY_GEMINI_KEY ||
+    process.env.GEMINI_API_KEY ||
+    Netlify?.env?.get?.("MY_GEMINI_KEY") ||
+    Netlify?.env?.get?.("GEMINI_API_KEY");
+
   if (!apiKey) {
-    return new Response(JSON.stringify({ error: "GEMINI_API_KEY not set" }), { status: 500, headers });
+    return new Response(
+      JSON.stringify({ error: "Gemini API key not set" }),
+      { status: 500, headers }
+    );
   }
 
   try {
     const { url } = await req.json();
+
     if (!url) {
-      return new Response(JSON.stringify({ error: "url is required" }), { status: 400, headers });
+      return new Response(JSON.stringify({ error: "url is required" }), {
+        status: 400,
+        headers,
+      });
     }
 
     const record = await runClassifier(apiKey, url);
+
     if (!record) {
-      return new Response(JSON.stringify({ error: "Classification failed — no result returned" }), { status: 500, headers });
+      return new Response(
+        JSON.stringify({ error: "Classification failed — no result returned" }),
+        { status: 500, headers }
+      );
     }
 
     record.source_url = record.source_url || url;
     record.ingest_date = new Date().toISOString();
 
-    const store = getStore("fintech-articles");
-    const key = `article-${Date.now()}`;
-    await store.setJSON(key, record);
+    const supabase = getSupabase();
 
-    return new Response(JSON.stringify({ success: true, key, record }), { status: 200, headers });
+    const { data, error } = await supabase
+      .from("articles")
+      .insert([record])
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(`Supabase insert error: ${error.message}`);
+    }
+
+    return new Response(
+      JSON.stringify({ success: true, record: data }),
+      { status: 200, headers }
+    );
   } catch (err) {
     console.error("Classifier error:", err);
-    return new Response(JSON.stringify({ error: err.message }), { status: 500, headers });
+
+    return new Response(JSON.stringify({ error: err.message }), {
+      status: 500,
+      headers,
+    });
   }
 };
 
