@@ -14,10 +14,10 @@ URL input
   → Tool fetches and strips HTML to plain text
   → Gemini classifies using domain/signal/geography taxonomy
   → Returns structured JSON intelligence record
-  → Record saved to Netlify Blobs knowledge base
+  → Record saved to Supabase (Postgres) knowledge base
 ```
 
-The LLM decides **when** to call the tool, processes the result, and produces structured output with no hard-coded parsing rules. This is the same agentic loop pattern used in the companion [tech-news-agent](https://github.com/kindredFP/tech-news-agent) project.
+The LLM decides **when** to call the tool, processes the result, and produces structured output with no hard-coded parsing rules. If a URL is blocked or paywalled, the agent falls back to classifying from the URL slug and domain name, flagging the result with a lower confidence score. This is the same agentic loop pattern used in the companion [tech-news-agent](https://github.com/kindredFP/tech-news-agent) project.
 
 ## What Gets Classified
 
@@ -37,8 +37,8 @@ Plus: relevance score (1–10 for Canadian FS ecosystem), classification confide
 |---|---|
 | Hosting | Netlify (free tier) |
 | Serverless functions | Netlify Functions (ESM, Node.js) |
-| AI model | Google Gemini 2.5 Flash (free tier via Google AI Studio) |
-| Storage | Netlify Blobs (built-in key-value store, no external DB) |
+| AI model | Google Gemini 2.5 Flash Lite (free tier — 1,000 req/day via Google AI Studio) |
+| Storage | Supabase (Postgres, free tier) |
 | Frontend | Vanilla JS, zero npm dependencies |
 
 ## Project Structure
@@ -49,8 +49,8 @@ fintech-classifier/
 ├── netlify.toml                  ← Netlify build and function config
 ├── package.json
 └── netlify/functions/
-    ├── classifier.mjs            ← Agent: fetch → classify → save to Blobs
-    └── articles.mjs              ← Retrieve recent classified records from Blobs
+    ├── classifier.mjs            ← Agent: fetch → classify → save to Supabase
+    └── articles.mjs              ← Retrieve recent classified records from Supabase
 ```
 
 ## Requirements
@@ -58,6 +58,7 @@ fintech-classifier/
 - Node.js 20.x (recommended — see note below)
 - A free [Netlify account](https://netlify.com)
 - A free [Google AI Studio](https://aistudio.google.com) API key
+- A free [Supabase](https://supabase.com) project
 
 > **Node.js 25+ compatibility:** `netlify-cli` has a known issue with Node 25+ due to a deprecated `SlowBuffer` dependency. Install the CLI globally instead: `npm install -g netlify-cli@latest`, then remove it from `devDependencies`.
 
@@ -75,15 +76,48 @@ npm install
 
 Go to [aistudio.google.com](https://aistudio.google.com) → **Get API key** → **Create API key**.
 
-### 3. Create a `.env` file
+The free tier for `gemini-2.5-flash-lite` allows 1,000 requests/day — sufficient for development and light production use.
+
+### 3. Set up Supabase
+
+1. Create a free project at [supabase.com](https://supabase.com)
+2. Go to **SQL Editor** and run the following to create the articles table:
+
+```sql
+CREATE TABLE articles (
+  id bigint generated always as identity primary key,
+  headline text,
+  summary_150 text,
+  key_takeaway text,
+  signal_type_primary text,
+  signal_type_secondary text[],
+  domain_primary text,
+  domain_secondary text[],
+  geography text[],
+  companies_involved text[],
+  deal_value_usd numeric,
+  relevance_score integer,
+  classification_confidence numeric,
+  source_tier text,
+  classification_notes text,
+  source_url text unique,
+  ingest_date timestamptz default now()
+);
+```
+
+3. Go to **Project Settings → API** and copy your **Project URL** and **anon/public** key.
+
+### 4. Create a `.env` file
 
 ```bash
-MY_GEMINI_KEY=your_key_here
+MY_GEMINI_KEY=your_gemini_key_here
+SUPABASE_URL=https://your-project-id.supabase.co
+SUPABASE_ANON_KEY=your_anon_key_here
 ```
 
 > Never commit this file. It is already listed in `.gitignore`.
 
-### 4. Run locally
+### 5. Run locally
 
 ```bash
 netlify dev
@@ -91,33 +125,48 @@ netlify dev
 
 Open [http://localhost:8888](http://localhost:8888), paste a fintech article URL, and click Classify.
 
+### 6. Verify the connection
+
+```bash
+curl "https://your-project-id.supabase.co/rest/v1/articles?select=id&limit=1" \
+  -H "apikey: your_anon_key" \
+  -H "Authorization: Bearer your_anon_key"
+```
+
+- `[]` → connected, table exists, ready to go
+- `42P01` → table not created yet, run the SQL above
+- `Invalid API key` → wrong anon key
+
 ## Deployment
 
 1. Push this repo to GitHub
 2. Go to [app.netlify.com](https://app.netlify.com) → **Add new site → Import an existing project**
 3. Select this repo — build settings are auto-detected from `netlify.toml`
-4. Add your environment variable: **Site configuration → Environment variables**
+4. Add your environment variables: **Site configuration → Environment variables**
    ```
-   MY_GEMINI_KEY = your_key_here
+   MY_GEMINI_KEY     = your_gemini_key
+   SUPABASE_URL      = https://your-project-id.supabase.co
+   SUPABASE_ANON_KEY = your_anon_key
    ```
 5. Trigger a redeploy
+
+> **Tip:** Netlify has a built-in Supabase extension (**Extensions → Supabase**) that auto-injects `SUPABASE_URL` and `SUPABASE_ANON_KEY` and keeps them in sync automatically.
+
+## Fetch Fallback Behaviour
+
+Some URLs (Reuters, Financial Post, paywalled sources) block server-side HTTP requests. When this happens the agent does not fail — it classifies from the URL slug and domain name instead, and flags the result with:
+
+- `classification_confidence` of 0.3 or lower
+- A `classification_notes` field explaining the fetch failure
+- A headline derived from the URL slug rather than the article title
+
+This means every URL produces a usable record, with confidence clearly signalled so the reader knows to verify before relying on it.
 
 ---
 
 ## Roadmap
 
-The current version stores classified records in **Netlify Blobs** (a key-value store). This is sufficient for a proof of concept but not for querying, filtering, or building intelligence products on top of the data.
-
-The roadmap below outlines the path from this PoC to a full KaaS intelligence platform:
-
-### v1 — Persistent Structured Storage (Next)
-
-Migrate from Netlify Blobs to a relational database so records can be queried, filtered, and aggregated.
-
-- Replace `@netlify/blobs` with [Neon](https://neon.tech) (serverless Postgres, free tier)
-- Schema: `articles` table with columns for all taxonomy fields, relevance score, ingest date, source tier
-- Add a `GET /api/articles` endpoint that supports query params: `?domain=Wealthtech&signal=Funding&geo=Canada&min_score=7`
-- This unlocks: "show me all Funding signals in Canadian Wealthtech from the last 30 days"
+The current version stores classified records in **Supabase Postgres**. The roadmap below outlines the path from this PoC to a full KaaS intelligence platform:
 
 ### v2 — Scheduled Ingestion
 
@@ -133,7 +182,7 @@ Stop requiring manual URL input — pull articles automatically on a schedule.
 Add a second AI agent that answers natural language questions against the knowledge base.
 
 - New endpoint: `POST /api/query` accepts `{ "question": "What are the biggest regulatory signals in Canada this month?" }`
-- Agent flow: parse intent → build SQL query → run against Neon DB → summarize results with Gemini
+- Agent flow: parse intent → build SQL query → run against Supabase → summarize results with Gemini
 - UI: add a "Ask the knowledge base" tab alongside the classifier
 - This turns the classifier from a tagging tool into an **intelligence assistant**
 
@@ -159,6 +208,7 @@ Deliver briefings to subscribers via [Beehiiv](https://beehiiv.com) newsletter A
 - **Gemini tool-calling agent loop** — the LLM decides when and how to use tools, not hard-coded logic
 - **Structured JSON output from unstructured text** — reliable schema enforcement via prompt design
 - **Domain-specific taxonomy prompt engineering** — fine-grained classification without fine-tuning
-- **Netlify Blobs for serverless persistence** — stateful storage with zero infrastructure overhead
-- **Clean agent/tool/storage separation** — each layer is independently replaceable (swap Blobs for Postgres, swap Gemini for Claude)
-- **Production-aware design** — environment variable handling, error recovery, input validation
+- **Graceful degradation** — fetch failures fall back to URL-based classification with confidence flagging
+- **Supabase Postgres for serverless persistence** — queryable relational storage with zero infrastructure overhead
+- **Clean agent/tool/storage separation** — each layer is independently replaceable (swap Supabase for Neon, swap Gemini for Claude)
+- **Production-aware design** — environment variable handling, error recovery, input validation, retry logic
